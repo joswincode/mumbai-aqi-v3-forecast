@@ -98,7 +98,7 @@ fc = pd.DataFrame({"h": H, "date": [origin + pd.Timedelta(days=h) for h in H], "
 fc["band"] = [BANDS[band(v)] for v in fc.aqi]
 
 # ---------- header ----------
-st.title("Mumbai air quality")
+st.title("Historical Data-Based AQI Prediction and Forecasting Platform")
 age = (pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None).normalize() - origin).days
 st.write(f"Last CPCB reading: **{now:.0f} ({BANDS[band(now)]})** on {origin:%d %b %Y}.")
 if age > 1:
@@ -132,7 +132,7 @@ with t1:
     ))
     fig.add_trace(go.Scatter(
         x=past.index, y=past, name="Observed",
-        line=dict(color="#E2E8F0", width=2)
+        line=dict(color="#38BDF8", width=2)
     ))
     fig.add_trace(go.Scatter(
         x=x, y=[now] + list(fc.aqi), name="Forecast",
@@ -140,6 +140,7 @@ with t1:
         mode="lines+markers", marker=dict(size=6, color="#FACC15")
     ))
     show(fig)
+
 
     st.subheader("Plan your day")
     days = {f"{d:%a %d %b}": n for n, d in enumerate(fc.date)}
