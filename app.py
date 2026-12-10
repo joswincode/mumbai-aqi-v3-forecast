@@ -1,6 +1,7 @@
 from pathlib import Path
 import joblib, numpy as np, pandas as pd, requests, streamlit as st
 import plotly.express as px, plotly.graph_objects as go
+import streamlit.components.v1 as components
 
 st.set_page_config(page_title="Mumbai Air Quality", page_icon="🌫️", layout="wide")
 BASE = Path(__file__).resolve().parent
@@ -25,6 +26,32 @@ NAMES = {"aqi_today": "Latest AQI", "lag1": "AQI 1 day earlier", "lag2": "AQI 2 
          "wind_speed_10m_max": "Peak wind", "wind_sin": "Wind direction (east-west)",
          "wind_cos": "Wind direction (north-south)", "pressure_mean": "Pressure",
          "shortwave_radiation_sum": "Sunlight", "imd_fog_flag": "Fog"}
+
+PAGE_TABS = [
+    "Forecast",
+    "History",
+    "Weather and what-if",
+    "How accurate is it",
+    "About",
+]
+
+def select_sidebar_tab(tab_label: str):
+    components.html(
+        f"""
+        <script>
+        const target = {tab_label!r};
+        const doc = window.parent.document;
+        const tabs = Array.from(doc.querySelectorAll('button[data-baseweb="tab"]'));
+        const match = tabs.find(el => el.innerText.trim() === target);
+        if (match) {{
+            match.click();
+            match.scrollIntoView({{ behavior: "smooth", block: "nearest" }});
+        }}
+        </script>
+        """,
+        height=0,
+        width=0,
+    )
 
 def band(v):
     return int(np.digitize(round(float(v)), EDGES, right=True))
@@ -61,6 +88,12 @@ with st.sidebar:
     st.header("Update readings")
     up = st.file_uploader("Newer CPCB readings (CSV with date, aqi)", type="csv")
     st.caption("Dates as YYYY-MM-DD. Weather inputs stay at the last bundled day.")
+
+    st.divider()
+    st.subheader("Pages")
+    for p_name in PAGE_TABS:
+        if st.button(p_name, key=f"nav_{p_name}", use_container_width=True):
+            st.session_state["active_sidebar_tab"] = p_name
 
 aqi = data["aqi"].dropna()
 if up is not None:
@@ -117,6 +150,9 @@ for col, r in zip(st.columns(len(H)), fc.itertuples()):
 
 t1, t2, t3, t4, t5 = st.tabs(["Forecast", "History", "Weather and what-if", "How accurate is it", "About"])
 
+if "active_sidebar_tab" in st.session_state:
+    select_sidebar_tab(st.session_state.pop("active_sidebar_tab"))
+
 with t1:
     past = aqi[aqi.index >= origin - pd.Timedelta(days=45)]
     x = [origin] + list(fc.date)
@@ -140,7 +176,6 @@ with t1:
         mode="lines+markers", marker=dict(size=6, color="#FACC15")
     ))
     show(fig)
-
 
     st.subheader("Plan your day")
     days = {f"{d:%a %d %b}": n for n, d in enumerate(fc.date)}
