@@ -99,10 +99,11 @@ fc["band"] = [BANDS[band(v)] for v in fc.aqi]
 
 # ---------- header ----------
 st.title("Mumbai air quality")
-st.info("**About this project:** We forecast Mumbai's air quality 1, 2, 3, 5 and 7 days ahead using "
-        "CPCB AQI records and IMD Santacruz and Colaba weather data (with ERA5 filling gaps), "
-        "to help people plan their outdoor activities.")
-st.write(f"Forecasts are based on the CPCB reading of **{now:.0f} ({BANDS[band(now)]})** on {origin:%d %b %Y}.")
+age = (pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None).normalize() - origin).days
+st.write(f"Last CPCB reading: **{now:.0f} ({BANDS[band(now)]})** on {origin:%d %b %Y}.")
+if age > 1:
+    st.warning(f"This reading is {age} days old, so forecasts count from {origin:%d %b}, not from today. "
+               "Upload newer readings in the sidebar.")
 marker = min(now, 500) / 5
 widths = [50, 50, 100, 100, 100, 100]
 strip = "".join(f'<div style="flex:{w};background:{c};height:18px"></div>' for w, c in zip(widths, COLORS))
