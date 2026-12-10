@@ -127,25 +127,26 @@ with t1:
     fig.add_scatter(x=past.index, y=past, name="Observed", line_color="#142A33")
     fig.add_scatter(x=x, y=[now] + list(fc.aqi), name="Forecast", line=dict(color="#0F6E8C", dash="dash"))
     show(fig)
-    left, right = st.columns(2)
-    with left:
-        st.subheader("What to do")
-        i = band(fc.aqi.iloc[0])
-        st.write(f"For {fc.date.iloc[0]:%d %b} ({BANDS[i]}):")
-        st.write(f"**Everyone:** {ADVICE[i][0]}")
-        st.write(f"**Children, older people, asthma or heart patients:** {ADVICE[i][1]}")
-        out = fc[["date", "aqi", "band", "err"]].round(0)
-        st.download_button("Download forecast CSV", out.to_csv(index=False), "mumbai_aqi_forecast.csv")
-    with right:
-        st.subheader("Why this forecast")
-        h = st.selectbox("Days ahead", H)
-        sc, rg = models[h].named_steps["standardscaler"], models[h].named_steps["ridge"]
-        c = pd.Series(sc.transform(features(h, base_wx))[0] * rg.coef_, index=[NAMES.get(k, k) for k in cols])
-        c = c.loc[c.abs().sort_values().tail(8).index]
-        fig = go.Figure(go.Bar(x=c, y=c.index, orientation="h",
-                               marker_color=np.where(c > 0, "#E8751A", "#0F6E8C")))
-        show(fig, 320)
-        st.caption("Orange pushes the forecast up, blue pulls it down, relative to an average day.")
+    st.subheader("Plan your day")
+    days = {f"{d:%a %d %b}": n for n, d in enumerate(fc.date)}
+    pick = st.radio("Which day?", list(days), horizontal=True)
+    who = st.radio("Who is going out?", ["Healthy adult", "Child, older person, or asthma/heart/lung patient"], horizontal=True)
+    what = st.radio("What will you do?", ["Walk or commute", "Run, sport or hard work"], horizontal=True)
+    r = fc.iloc[days[pick]]
+    i = band(r.aqi)
+    sensitive, hard = who != "Healthy adult", what != "Walk or commute"
+    table = {(False, False): [0, 0, 0, 1, 2, 2], (False, True): [0, 0, 1, 2, 2, 2],
+             (True, False): [0, 0, 1, 2, 2, 2], (True, True): [0, 1, 2, 2, 2, 2]}
+    level = table[(sensitive, hard)][i]
+    box = [st.success, st.warning, st.error][level]
+    verdict = ["Go ahead", "Go, but take it easy", "Better to postpone or stay indoors"][level]
+    box(f"### {verdict}\nExpected AQI **{r.aqi:.0f} ({BANDS[i]})**. {ADVICE[i][1 if sensitive else 0]}")
+    st.write(f"The actual value will usually fall between **{max(r.aqi - r.err, 0):.0f} and {min(r.aqi + r.err, 500):.0f}**.")
+    if r.date.date() < pd.Timestamp.now(tz="Asia/Kolkata").date():
+        st.caption("This date has already passed. Upload newer readings to plan ahead.")
+    st.caption("A simple guide based on the forecast CPCB band, not medical advice.")
+    out = fc[["date", "aqi", "band", "err"]].round(0)
+    st.download_button("Download forecast CSV", out.to_csv(index=False), "mumbai_aqi_forecast.csv")
 
 with t2:
     years = sorted(aqi.index.year.unique(), reverse=True)
