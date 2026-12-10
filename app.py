@@ -224,7 +224,9 @@ with t4:
     h = st.selectbox("Test horizon (days ahead)", H)
     e = art["test_explorer"][h]
     y_true = np.array(e["y_true"])
-    name = st.selectbox("Model", list(e["preds"]), index=list(e["preds"]).index("V2 Ridge"))
+    model_names = list(e["preds"])
+    lstm_idx = next((i for i, m in enumerate(model_names) if "lstm" in m.lower()), 0)
+    name = st.selectbox("Model", model_names, index=lstm_idx)
     p = np.array(e["preds"][name])
     bt = np.array([band(v) for v in y_true])
     bp = np.array([band(v) for v in p])
