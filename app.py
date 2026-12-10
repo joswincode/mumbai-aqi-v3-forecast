@@ -4,6 +4,69 @@ import plotly.express as px, plotly.graph_objects as go
 import streamlit.components.v1 as components
 
 st.set_page_config(page_title="Mumbai Air Quality", page_icon="🌫️", layout="wide")
+
+# ---------- custom styling ----------
+st.markdown(
+    """
+    <style>
+    .hero-box {
+        background: linear-gradient(135deg, #0F172A 0%, #1E293B 55%, #0C4A6E 100%);
+        border: 1.5px solid rgba(56, 189, 248, 0.42);
+        border-radius: 16px;
+        padding: 1.5rem 2rem;
+        margin-bottom: 1.1rem;
+        text-align: center;
+        box-shadow: 0 8px 24px rgba(2, 132, 199, 0.14);
+    }
+    .hero-title {
+        font-size: 1.85rem;
+        font-weight: 800;
+        color: #F8FAFC;
+        margin: 0;
+        letter-spacing: -0.01em;
+    }
+    .hero-sub {
+        font-size: 1.02rem;
+        color: #7DD3FC;
+        margin-top: 0.45rem;
+        margin-bottom: 0;
+        font-weight: 500;
+    }
+    .reading-highlight {
+        display: inline-block;
+        background: rgba(56, 189, 248, 0.12);
+        border: 1px solid rgba(56, 189, 248, 0.35);
+        border-left: 4px solid #38BDF8;
+        border-radius: 10px;
+        padding: 0.55rem 1rem;
+        margin-bottom: 0.75rem;
+        font-size: 1.02rem;
+    }
+    .plan-section-header {
+        background: linear-gradient(90deg, rgba(14, 116, 144, 0.22) 0%, rgba(30, 41, 59, 0.35) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.3);
+        border-left: 5px solid #38BDF8;
+        border-radius: 12px;
+        padding: 0.75rem 1.1rem;
+        margin-top: 1.25rem;
+        margin-bottom: 0.85rem;
+    }
+    .plan-section-title {
+        font-size: 1.25rem;
+        font-weight: 700;
+        margin: 0;
+        color: #F8FAFC;
+    }
+    .plan-section-sub {
+        font-size: 0.88rem;
+        color: #94A3B8;
+        margin: 0.15rem 0 0 0;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 BASE = Path(__file__).resolve().parent
 BANDS = ["Good", "Satisfactory", "Moderate", "Poor", "Very Poor", "Severe"]
 COLORS = ["#2E9E5B", "#8DB83A", "#E5B300", "#E8751A", "#D13B32", "#7F1D1D"]
@@ -130,13 +193,26 @@ fc = pd.DataFrame({"h": H, "date": [origin + pd.Timedelta(days=h) for h in H], "
                    "err": [half_width(h) for h in H]})
 fc["band"] = [BANDS[band(v)] for v in fc.aqi]
 
-# ---------- header ----------
-st.title("Historical Data-Based AQI Prediction and Forecasting Platform")
-age = (pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None).normalize() - origin).days
-st.write(f"Last CPCB reading: **{now:.0f} ({BANDS[band(now)]})** on {origin:%d %b %Y}.")
-if age > 1:
-    st.warning(f"This reading is {age} days old, so forecasts count from {origin:%d %b}, not from today. "
-               "Upload newer readings in the sidebar.")
+# ---------- hero header ----------
+st.markdown(
+    """
+    <div class="hero-box">
+        <div class="hero-title">Historical Data-Based AQI Prediction and Forecasting Platform</div>
+        <div class="hero-sub">Urban air quality intelligence and multi-horizon forecasting platform for Mumbai 2015–2026</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+now_band_idx = band(now)
+now_color = COLORS[now_band_idx]
+st.markdown(
+    f'<div class="reading-highlight" style="border-left-color:{now_color};">'
+    f'Last CPCB reading: <strong>{now:.0f} (<span style="color:{now_color};">{BANDS[now_band_idx]}</span>)</strong> on <strong>{origin:%d %b %Y}</strong>.'
+    f'</div>',
+    unsafe_allow_html=True,
+)
+
 marker = min(now, 500) / 5
 widths = [50, 50, 100, 100, 100, 100]
 strip = "".join(f'<div style="flex:{w};background:{c};height:18px"></div>' for w, c in zip(widths, COLORS))
@@ -177,24 +253,33 @@ with t1:
     ))
     show(fig)
 
-    st.subheader("Plan your day")
-    days = {f"{d:%a %d %b}": n for n, d in enumerate(fc.date)}
-    pick = st.radio("Which day?", list(days), horizontal=True)
-    who = st.radio("Who is going out?", ["Healthy adult", "Child, older person, or asthma/heart/lung patient"], horizontal=True)
-    what = st.radio("What will you do?", ["Walk or commute", "Run, sport or hard work"], horizontal=True)
-    r = fc.iloc[days[pick]]
-    i = band(r.aqi)
-    sensitive, hard = who != "Healthy adult", what != "Walk or commute"
-    table = {(False, False): [0, 0, 0, 1, 2, 2], (False, True): [0, 0, 1, 2, 2, 2],
-             (True, False): [0, 0, 1, 2, 2, 2], (True, True): [0, 1, 2, 2, 2, 2]}
-    level = table[(sensitive, hard)][i]
-    box = [st.success, st.warning, st.error][level]
-    verdict = ["Go ahead", "Go, but take it easy", "Better to postpone or stay indoors"][level]
-    box(f"### {verdict}\nExpected AQI **{r.aqi:.0f} ({BANDS[i]})**. {ADVICE[i][1 if sensitive else 0]}")
-    st.write(f"The actual value will usually fall between **{max(r.aqi - r.err, 0):.0f} and {min(r.aqi + r.err, 500):.0f}**.")
-    if r.date.date() < pd.Timestamp.now(tz="Asia/Kolkata").date():
-        st.caption("This date has already passed. Upload newer readings to plan ahead.")
-    st.caption("A simple guide based on the forecast CPCB band, not medical advice.")
+    st.markdown(
+        """
+        <div class="plan-section-header">
+            <div class="plan-section-title">🧭 Plan your day</div>
+            <div class="plan-section-sub">Personalized outdoor activity guidance based on your forecast day and sensitivity</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    with st.container(border=True):
+        days = {f"{d:%a %d %b}": n for n, d in enumerate(fc.date)}
+        pick = st.radio("Which day?", list(days), horizontal=True)
+        who = st.radio("Who is going out?", ["Healthy adult", "Child, older person, or asthma/heart/lung patient"], horizontal=True)
+        what = st.radio("What will you do?", ["Walk or commute", "Run, sport or hard work"], horizontal=True)
+        r = fc.iloc[days[pick]]
+        i = band(r.aqi)
+        sensitive, hard = who != "Healthy adult", what != "Walk or commute"
+        table = {(False, False): [0, 0, 0, 1, 2, 2], (False, True): [0, 0, 1, 2, 2, 2],
+                 (True, False): [0, 0, 1, 2, 2, 2], (True, True): [0, 1, 2, 2, 2, 2]}
+        level = table[(sensitive, hard)][i]
+        box = [st.success, st.warning, st.error][level]
+        verdict = ["Go ahead", "Go, but take it easy", "Better to postpone or stay indoors"][level]
+        box(f"### {verdict}\nExpected AQI **{r.aqi:.0f} ({BANDS[i]})**. {ADVICE[i][1 if sensitive else 0]}")
+        st.write(f"The actual value will usually fall between **{max(r.aqi - r.err, 0):.0f} and {min(r.aqi + r.err, 500):.0f}**.")
+        if r.date.date() < pd.Timestamp.now(tz="Asia/Kolkata").date():
+            st.caption("This date has already passed. Upload newer readings to plan ahead.")
+
     out = fc[["date", "aqi", "band", "err"]].round(0)
     st.download_button("Download forecast CSV", out.to_csv(index=False), "mumbai_aqi_forecast.csv")
 
