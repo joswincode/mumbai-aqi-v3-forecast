@@ -423,14 +423,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-age = (pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None).normalize() - origin).days
 now_band = BANDS[band_idx(now)]
 st.write(f"Last CPCB reading: **{now:.0f} ({now_band})** on **{origin:%d %b %Y}**.")
-if age > 1:
-    st.warning(
-        f"This reading is {age} days old, so forecasts count from {origin:%d %b %Y}, not from today. "
-        "Upload newer readings in the sidebar to shift the forecast origin."
-    )
 
 # CPCB 0-500 visual indicator strip
 marker = min(now, 500.0) / 5.0
@@ -497,78 +491,48 @@ with t1:
     y_lo = [now] + list(fc["ci_low"])
     fc_colors = [CAT_COLORS[now_band]] + list(fc["color"])
 
-    col_chart, col_gauge = st.columns([2.4, 1])
+    fig = go.Figure()
+    if show_bands:
+        add_aqi_bands(fig, y_max=max(float(past.max()), float(fc["ci_high"].max())) + 25)
 
-    with col_chart:
-        fig = go.Figure()
-        if show_bands:
-            add_aqi_bands(fig, y_max=max(float(past.max()), float(fc["ci_high"].max())) + 25)
-
-        fig.add_trace(go.Scatter(x=x_fc, y=y_hi, line=dict(width=0), showlegend=False, hoverinfo="skip"))
-        fig.add_trace(
-            go.Scatter(
-                x=x_fc,
-                y=y_lo,
-                line=dict(width=0),
-                fill="tonexty",
-                fillcolor="rgba(56, 189, 248, 0.14)",
-                name="Typical 90% Error Range",
-            )
+    fig.add_trace(go.Scatter(x=x_fc, y=y_hi, line=dict(width=0), showlegend=False, hoverinfo="skip"))
+    fig.add_trace(
+        go.Scatter(
+            x=x_fc,
+            y=y_lo,
+            line=dict(width=0),
+            fill="tonexty",
+            fillcolor="rgba(56, 189, 248, 0.14)",
+            name="Typical 90% Error Range",
         )
-        fig.add_trace(
-            go.Scatter(
-                x=past.index,
-                y=past.values,
-                mode="lines+markers",
-                name="Observed (Last 45 Days)",
-                line=dict(color="#38bdf8", width=2.6),
-                marker=dict(size=4, color="#e0f2fe"),
-            )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=past.index,
+            y=past.values,
+            mode="lines+markers",
+            name="Observed (Last 45 Days)",
+            line=dict(color="#38bdf8", width=2.6),
+            marker=dict(size=4, color="#e0f2fe"),
         )
-        fig.add_trace(
-            go.Scatter(
-                x=x_fc,
-                y=y_fc,
-                mode="lines+markers",
-                name="V2-IMD Forecast (ΔAQI)",
-                line=dict(color="#f97316", width=3, dash="dash"),
-                marker=dict(size=9, color=fc_colors, line=dict(width=1.5, color="#0f172a")),
-            )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=x_fc,
+            y=y_fc,
+            mode="lines+markers",
+            name="V2-IMD Forecast (ΔAQI)",
+            line=dict(color="#f97316", width=3, dash="dash"),
+            marker=dict(size=9, color=fc_colors, line=dict(width=1.5, color="#0f172a")),
         )
-        fig.update_layout(
-            title="Mumbai AQI: Recent 45-Day Trend & Multi-Horizon Forecast",
-            xaxis_title="Date",
-            yaxis_title="CPCB AQI",
-            hovermode="x unified",
-        )
-        st.plotly_chart(style_plotly(fig, height=420), use_container_width=True)
-
-    with col_gauge:
-        next_row = fc.iloc[0]
-        gauge_color = next_row["color"]
-        fig_g = go.Figure(
-            go.Indicator(
-                mode="gauge+number+delta",
-                value=float(next_row["aqi"]),
-                delta={"reference": now, "increasing": {"color": "#ef4444"}, "decreasing": {"color": "#22c55e"}},
-                title={
-                    "text": f"Next-Day AQI ({next_row['horizon']})<br><span style='font-size:0.8em;color:{gauge_color}'>{next_row['band']}</span>"
-                },
-                gauge={
-                    "axis": {"range": [0, 300], "tickcolor": "#94a3b8"},
-                    "bar": {"color": gauge_color},
-                    "bgcolor": "rgba(15, 23, 42, 0.8)",
-                    "steps": [
-                        {"range": [0, 50], "color": "rgba(34, 197, 94, 0.22)"},
-                        {"range": [50, 100], "color": "rgba(132, 204, 22, 0.22)"},
-                        {"range": [100, 200], "color": "rgba(250, 204, 21, 0.22)"},
-                        {"range": [200, 300], "color": "rgba(249, 115, 22, 0.25)"},
-                    ],
-                },
-            )
-        )
-        st.plotly_chart(style_plotly(fig_g, height=320), use_container_width=True)
-        st.info(f"**Next-Day Guidance ({next_row['band']}):** {ADVICE[band_idx(next_row['aqi'])][1]}")
+    )
+    fig.update_layout(
+        title="Mumbai AQI: Recent 45-Day Trend & Multi-Horizon Forecast",
+        xaxis_title="Date",
+        yaxis_title="CPCB AQI",
+        hovermode="x unified",
+    )
+    st.plotly_chart(style_plotly(fig, height=420), use_container_width=True)
 
     # --- INTERACTIVE Q&A: PLAN YOUR DAY (EXACT LOGIC FROM YOUR DOCUMENT) ---
     st.subheader("Plan your day")
@@ -612,24 +576,6 @@ with t1:
     if r_pick["date"].date() < pd.Timestamp.now(tz="Asia/Kolkata").date():
         st.caption("This date has already passed. Upload newer readings in the sidebar to plan ahead.")
     st.caption("A simple guide based on the forecast CPCB band, not medical advice.")
-
-    # Schedule table + download button
-    st.subheader("Forecast Schedule & Conformal Uncertainty")
-    out = fc[["date", "horizon", "aqi", "delta", "ci_low", "ci_high", "band", "err"]].copy()
-    out["date"] = out["date"].dt.strftime("%Y-%m-%d")
-    out.columns = ["Date", "Horizon", "Forecast AQI", "Change vs Latest", "90% CI Low", "90% CI High", "Category", "±Error"]
-
-    def highlight_cat(val):
-        c = CAT_COLORS.get(val, "#94a3b8")
-        return f"background-color: {c}; color: #0f172a; font-weight: 700;"
-
-    st.dataframe(out.style.map(highlight_cat, subset=["Category"]), use_container_width=True, hide_index=True)
-    st.download_button(
-        "⬇️ Download Forecast CSV",
-        data=out.to_csv(index=False).encode("utf-8"),
-        file_name="mumbai_aqi_forecast.csv",
-        mime="text/csv",
-    )
 
 # ==========================================
 # TAB 2: HISTORY & SEASONALITY
@@ -929,10 +875,10 @@ with t5:
     st.subheader("System Architecture, Data Provenance & Statistical Rigor")
     st.markdown(
         """
-- **Multi-Source Data Provenance:** Combines official CPCB daily Mumbai AQI (2015–2026) with surface meteorological observations from **IMD Santacruz (43003)**, **IMD Colaba (43057)**, and **IMD Autographic Pressure**, using pre-validation calibrated ERA5 reanalysis only to fill remaining gaps[cite: 1, 2, 3, 4].
-- **Leak-Free ΔAQI Framing:** Targets are never interpolated (`y_true` remains strictly raw). Models predict net change **ΔAQI = AQI(t + h) − AQI(t)** anchored to today's observed AQI, eliminating bias from Mumbai's post-2023 downward baseline shift[cite: 7, 8].
-- **Purged Chronological Validation:** Evaluated on an untouched 2024–2026 holdout split with horizon-aware purge gaps, **14-day block-bootstrap** confidence intervals ($B = 2,000$), and **90% split-conformal prediction intervals**[cite: 8, 12, 13].
-- **Medical Disclaimer:** CPCB guidance and the *"Plan your day"* tool provide informational air-quality context only and do not constitute medical advice[cite: 28].
+- **Multi-Source Data Provenance:** Combines official CPCB daily Mumbai AQI (2015–2026) with surface meteorological observations from **IMD Santacruz (43003)**, **IMD Colaba (43057)**, and **IMD Autographic Pressure**, using pre-validation calibrated ERA5 reanalysis only to fill remaining gaps.
+- **Leak-Free ΔAQI Framing:** Targets are never interpolated (`y_true` remains strictly raw). Models predict net change **ΔAQI = AQI(t + h) − AQI(t)** anchored to today's observed AQI, eliminating bias from Mumbai's post-2023 downward baseline shift.
+- **Purged Chronological Validation:** Evaluated on an untouched 2024–2026 holdout split with horizon-aware purge gaps, **14-day block-bootstrap** confidence intervals ($B = 2,000$), and **90% split-conformal prediction intervals**.
+- **Medical Disclaimer:** CPCB guidance and the *"Plan your day"* tool provide informational air-quality context only and do not constitute medical advice.
         """
     )
 
