@@ -120,12 +120,26 @@ with t1:
     past = aqi[aqi.index >= origin - pd.Timedelta(days=45)]
     x = [origin] + list(fc.date)
     fig = go.Figure()
-    fig.add_scatter(x=x, y=[now] + list(fc.aqi + fc.err), line_width=0, showlegend=False, hoverinfo="skip")
-    fig.add_scatter(x=x, y=[now] + list((fc.aqi - fc.err).clip(0)), line_width=0, fill="tonexty",
-                    fillcolor="rgba(15,110,140,.15)", name="Typical 90% error range")
-    fig.add_scatter(x=past.index, y=past, name="Observed", line_color="#142A33")
-    fig.add_scatter(x=x, y=[now] + list(fc.aqi), name="Forecast", line=dict(color="#0F6E8C", dash="dash"))
+    fig.add_trace(go.Scatter(
+        x=x, y=[now] + list(fc.aqi + fc.err),
+        line=dict(width=0), showlegend=False, hoverinfo="skip"
+    ))
+    fig.add_trace(go.Scatter(
+        x=x, y=[now] + list((fc.aqi - fc.err).clip(0)),
+        line=dict(width=0), fill="tonexty",
+        fillcolor="rgba(56, 189, 248, 0.16)", name="Typical 90% error range"
+    ))
+    fig.add_trace(go.Scatter(
+        x=past.index, y=past, name="Observed",
+        line=dict(color="#E2E8F0", width=2)
+    ))
+    fig.add_trace(go.Scatter(
+        x=x, y=[now] + list(fc.aqi), name="Forecast",
+        line=dict(color="#FACC15", width=3, dash="dash"),
+        mode="lines+markers", marker=dict(size=6, color="#FACC15")
+    ))
     show(fig)
+
     st.subheader("Plan your day")
     days = {f"{d:%a %d %b}": n for n, d in enumerate(fc.date)}
     pick = st.radio("Which day?", list(days), horizontal=True)
