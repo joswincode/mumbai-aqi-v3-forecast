@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 import joblib
 import numpy as np
@@ -9,105 +8,145 @@ import requests
 import streamlit as st
 
 st.set_page_config(
-    page_title="Historical Data-Based AQI Prediction & Forecasting System",
+    page_title="Mumbai AQI Intelligence",
     page_icon="🌫️",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# comment this section if u want to connect github within the website
-# st.markdown(
-#     """
-#     <style>
-#     /* Hide top-right GitHub icon, Fork/Share toolbar, and menu */
-#     #MainMenu {visibility: hidden;}
-#     [data-testid="stToolbar"] {display: none !important;}
-#     [data-testid="stStatusWidget"] {display: none !important;}
-#     footer {display: none !important;}
-#     </style>
-#     """,
-#     unsafe_allow_html=True,
-# )
+# ---------------------------------------------------------------------------
+# 1. DESIGN TOKENS & CALM ENTERPRISE THEME
+# ---------------------------------------------------------------------------
+BANDS = ["Good", "Satisfactory", "Moderate", "Poor", "Very Poor", "Severe"]
+BAND_RANGES = ["0–50", "51–100", "101–200", "201–300", "301–400", "401–500"]
+COLORS = ["#2E9E5B", "#8DB83A", "#E5B300", "#E8751A", "#D13B32", "#7F1D1D"]
+EDGES = [50, 100, 200, 300, 400]
+ADVICE = [
+    "Unrestricted outdoor activity; baseline air quality.",
+    "Normal outdoor activity; minor discomfort possible for highly sensitive individuals.",
+    "Sensitive groups should limit prolonged outdoor exertion; monitor symptoms.",
+    "Reduce prolonged or heavy outdoor exertion; sensitive groups should stay indoors.",
+    "Avoid outdoor physical exertion; use well-fitted filtration if outdoors.",
+    "Remain indoors and keep indoor air clean; seek medical care if symptomatic.",
+]
+CAT_COLOR_MAP = dict(zip(BANDS, COLORS))
 
-# --- CUSTOM CSS FOR PROFESSIONAL DARK DASHBOARD (FROM YOUR FIRST WEBSITE) ---
+MODEL_COLORS = {
+    "V2 Ridge": "#38BDF8",
+    "V2+Lockdown Ridge": "#0EA5E9",
+    "V1 Ridge": "#2E9E5B",
+    "Hybrid": "#D49642",
+    "LSTM (5-seed mean)": "#A855F7",
+    "BiGRU (5-seed mean)": "#EC4899",
+    "GRU (5-seed mean)": "#14B8A6",
+    "Conv1D-GRU (5-seed mean)": "#E5B300",
+    "V2 LightGBM": "#8DB83A",
+    "V2 XGBoost": "#FB7185",
+    "Persistence": "#94A3B8",
+    "Damped persistence": "#64748B",
+    "Climatology": "#CBD5E1",
+}
+
 st.markdown(
     """
     <style>
-        .block-container {
-            padding-top: 3.5rem;
-            padding-bottom: 2rem;
-        }
-        .hero-box {
-            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-            border: 1px solid rgba(148, 163, 184, 0.2);
-            border-radius: 14px;
-            padding: 1.4rem 1.8rem;
-            margin-bottom: 1.2rem;
-        }
-        .hero-title {
-            font-size: 1.85rem;
-            font-weight: 700;
-            color: #f8fafc;
-            margin: 0;
-        }
-        .hero-sub {
-            font-size: 0.95rem;
-            color: #94a3b8;
-            margin-top: 0.35rem;
-            margin-bottom: 0;
-        }
-        .kpi-card {
-            background: #111827;
-            border: 1px solid rgba(148, 163, 184, 0.18);
-            border-radius: 12px;
-            padding: 1rem 1.2rem;
-            height: 100%;
-        }
-        .kpi-label {
-            font-size: 0.82rem;
-            color: #94a3b8;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            margin-bottom: 0.35rem;
-        }
-        .kpi-value {
-            font-size: 1.75rem;
-            font-weight: 700;
-            color: #f8fafc;
-            line-height: 1.2;
-        }
-        .kpi-sub {
-            font-size: 0.85rem;
-            color: #cbd5e1;
-            margin-top: 0.35rem;
-        }
-        .cat-pill {
-            display: inline-block;
-            padding: 0.18rem 0.65rem;
-            border-radius: 999px;
-            font-size: 0.78rem;
-            font-weight: 700;
-            color: #0b1120;
-            margin-left: 0.35rem;
-            vertical-align: middle;
-        }
-        .legend-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0.32rem 0.55rem;
-            border-radius: 6px;
-            margin-bottom: 0.3rem;
-            font-size: 0.82rem;
-            background: rgba(255, 255, 255, 0.04);
-        }
-        .legend-dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            display: inline-block;
-            margin-right: 8px;
-        }
+    :root {
+        --bg-canvas: #0B1120;
+        --bg-card: #111827;
+        --bg-control: #172033;
+        --text-primary: #F1F5F9;
+        --text-muted: #94A3B8;
+        --accent-sky: #38BDF8;
+        --accent-gold: #D49642;
+        --border-subtle: rgba(148, 163, 184, 0.16);
+    }
+    .stApp {
+        background-color: var(--bg-canvas);
+        color: var(--text-primary);
+    }
+    .block-container {
+        padding-top: 1.25rem;
+        padding-bottom: 2.25rem;
+        max-width: 1320px;
+    }
+    section[data-testid="stSidebar"] {
+        background-color: #090E1A;
+        border-right: 1px solid var(--border-subtle);
+    }
+    .sys-header {
+        background-color: var(--bg-card);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        padding: 1.15rem 1.5rem;
+        margin-bottom: 1rem;
+    }
+    .sys-title {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin: 0;
+        letter-spacing: -0.015em;
+    }
+    .sys-subtitle {
+        font-size: 0.9rem;
+        color: var(--text-muted);
+        margin: 0.25rem 0 0 0;
+    }
+    .kpi-box {
+        background-color: var(--bg-card);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        padding: 0.95rem 1.1rem;
+    }
+    .kpi-label {
+        font-size: 0.72rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--text-muted);
+    }
+    .kpi-num {
+        font-size: 1.55rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin: 0.2rem 0;
+    }
+    .kpi-meta {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+    }
+    .section-card {
+        background-color: var(--bg-card);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        padding: 1.1rem 1.25rem;
+        margin-bottom: 1rem;
+    }
+    .section-heading {
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin: 0 0 0.65rem 0;
+    }
+    .scale-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.32rem 0;
+        font-size: 0.82rem;
+        color: #CBD5E1;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    }
+    .scale-row:last-child {
+        border-bottom: none;
+    }
+    .dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        margin-right: 8px;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -115,97 +154,45 @@ st.markdown(
 
 BASE = Path(__file__).resolve().parent
 
-# Indian CPCB AQI Category Palette & Advisories
-BANDS = ["Good", "Satisfactory", "Moderate", "Poor", "Very Poor", "Severe"]
-EDGES = [50, 100, 200, 300, 400]
-
-CAT_COLORS = {
-    "Good": "#22c55e",
-    "Satisfactory": "#84cc16",
-    "Moderate": "#f97316",
-    "Poor": "#f6d105",
-    "Very Poor": "#ef4444",
-    "Severe": "#991b1b",
-}
-
-CAT_RANGES = [
-    ("Good", "0–50"),
-    ("Satisfactory", "51–100"),
-    ("Moderate", "101–200"),
-    ("Poor", "201–300"),
-    ("Very Poor", "301–400"),
-    ("Severe", "401–500"),
-]
-
-# Tuple per band: (Healthy adult advice, Sensitive group advice)
-ADVICE = [
-    ("Unrestricted outdoor activity; baseline air quality.", "Minimal impact. Safe for all outdoor activities."),
-    ("Normal outdoor activity.", "Minor breathing discomfort possible for highly sensitive individuals."),
-    ("Generally acceptable for healthy adults.", "Sensitive groups (children, elderly, asthma/heart/lung) should limit prolonged exertion."),
-    ("Breathing discomfort to most people on prolonged exposure.", "Reduce prolonged or heavy outdoor exertion; sensitive groups should stay indoors."),
-    ("Respiratory illness on prolonged exposure. Limit outdoor exertion.", "Avoid outdoor physical exertion; use well-fitted filtration if outdoors."),
-    ("Affects healthy people seriously. Avoid outdoor activity.", "Remain indoors and keep indoor air clean; seek medical care if symptomatic."),
-]
-
-MODEL_COLORS = {
-    "V2 Ridge": "#38bdf8",
-    "V2+Lockdown Ridge": "#0ea5e9",
-    "V1 Ridge": "#22c55e",
-    "Hybrid": "#f97316",
-    "LSTM (5-seed mean)": "#a855f7",
-    "BiGRU (5-seed mean)": "#ec4899",
-    "GRU (5-seed mean)": "#14b8a6",
-    "Conv1D-GRU (5-seed mean)": "#eab308",
-    "V2 LightGBM": "#84cc16",
-    "V2 XGBoost": "#fb7185",
-    "Persistence": "#94a3b8",
-    "Damped persistence": "#64748b",
-    "Climatology": "#cbd5e1",
-}
-
 
 def band_idx(val: float) -> int:
-    return int(np.clip(np.digitize(np.round(float(val)), EDGES, right=True), 0, len(BANDS) - 1))
+    return int(np.clip(np.digitize(round(float(val)), EDGES, right=True), 0, len(BANDS) - 1))
 
 
 def aqi_to_cat(val: float) -> str:
     return BANDS[band_idx(val)]
 
 
-def style_plotly(fig: go.Figure, height: int = 420) -> go.Figure:
+def apply_chart_theme(fig: go.Figure, height: int = 380) -> go.Figure:
     fig.update_layout(
         template="plotly_dark",
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(15, 23, 42, 0.55)",
-        font=dict(family="Inter, sans-serif", color="#e2e8f0"),
+        paper_bgcolor="#111827",
+        plot_bgcolor="#111827",
+        font=dict(color="#E2E8F0", size=12),
         height=height,
-        margin=dict(l=20, r=20, t=55, b=85),
+        margin=dict(l=16, r=16, t=42, b=16),
         legend=dict(
             orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="left",
+            x=0,
             title_text="",
-            yanchor="top",
-            y=-0.22,
-            xanchor="center",
-            x=0.5,
             bgcolor="rgba(0,0,0,0)",
         ),
-        xaxis=dict(gridcolor="rgba(148,163,184,0.12)", showline=False),
-        yaxis=dict(gridcolor="rgba(148,163,184,0.12)", showline=False),
+        xaxis=dict(gridcolor="rgba(148, 163, 184, 0.10)", zerolinecolor="rgba(148, 163, 184, 0.16)"),
+        yaxis=dict(gridcolor="rgba(148, 163, 184, 0.10)", zerolinecolor="rgba(148, 163, 184, 0.16)"),
     )
     return fig
 
 
-def add_aqi_bands(fig: go.Figure, y_max: float = 220):
-    bands = [
-        (0, 50, "rgba(34, 197, 94, 0.08)"),
-        (50, 100, "rgba(132, 204, 22, 0.08)"),
-        (100, 200, "rgba(250, 204, 21, 0.08)"),
-        (200, max(250, y_max), "rgba(249, 115, 22, 0.08)"),
-    ]
-    for y0, y1, color in bands:
-        fig.add_hrect(y0=y0, y1=y1, fillcolor=color, line_width=0, layer="below")
-    for lvl in [50, 100, 200]:
-        fig.add_hline(y=lvl, line_dash="dot", line_color="rgba(148,163,184,0.35)", line_width=1)
+def add_cpcb_zones(fig: go.Figure, show_zones: bool) -> go.Figure:
+    if not show_zones:
+        return fig
+    zones = [(0, 50, "#2E9E5B"), (50, 100, "#8DB83A"), (100, 200, "#E5B300"), (200, 300, "#E8751A")]
+    for y0, y1, col in zones:
+        fig.add_hrect(y0=y0, y1=y1, fillcolor=col, opacity=0.05, line_width=0)
+    return fig
 
 
 @st.cache_resource
@@ -225,12 +212,7 @@ def load_history_csv():
             df = pd.read_csv(p, comment="#")
             date_col = "date" if "date" in df.columns else df.columns[0]
             df[date_col] = pd.to_datetime(df[date_col], errors="coerce")
-            df = (
-                df.dropna(subset=[date_col])
-                .sort_values(date_col)
-                .drop_duplicates(subset=[date_col])
-                .set_index(date_col)
-            )
+            df = df.dropna(subset=[date_col]).sort_values(date_col).drop_duplicates(subset=[date_col]).set_index(date_col)
             if "aqi" in df.columns:
                 df["aqi"] = pd.to_numeric(df["aqi"], errors="coerce")
             return df
@@ -260,50 +242,55 @@ def load_open_meteo():
 art = load_artifacts()
 hist_df = load_history_csv()
 
+# Build working AQI series from artifacts or CSV
 if art is not None and "recent_history" in art:
     rh = art["recent_history"].copy()
     rh["date"] = pd.to_datetime(rh["date"])
     aqi_raw = rh.dropna(subset=["aqi"]).sort_values("date").set_index("date")["aqi"].astype(float)
     if hist_df is not None and "aqi" in hist_df.columns:
-        aqi_full = hist_df["aqi"].dropna().astype(float).combine_first(aqi_raw).sort_index()
-    else:
-        aqi_full = aqi_raw
+        aqi_raw = hist_df["aqi"].dropna().astype(float).combine_first(aqi_raw).sort_index()
     meta = art.get("meta", {})
-    H = meta.get("horizons", [1, 2, 3, 5, 7])
+    horizons = meta.get("horizons", [1, 2, 3, 5, 7])
     v2_cols = meta.get("v2_cols", [])
     live_models = art.get("live_ridge_models") or art.get("live_models") or {}
     base_wx = dict(art.get("latest_row", {}))
 elif hist_df is not None and "aqi" in hist_df.columns:
-    aqi_full = hist_df["aqi"].dropna().astype(float)
-    meta = {"train_period": "2015–2023", "val_period": "2023–2024", "test_period": "2024–2026", "n_test_days": 746}
-    H = [1, 2, 3, 5, 7]
+    aqi_raw = hist_df["aqi"].dropna().astype(float)
+    meta = {"test_period": "2024–2026", "n_test_days": 746}
+    horizons = [1, 2, 3, 5, 7]
     v2_cols = []
     live_models = {}
     base_wx = {}
 else:
-    st.error("Place `aqi_v3_artifacts.joblib` or `mumbai_aqi_v3.csv` next to `app.py` to initialize live data.")
+    st.error("Place `aqi_v3_artifacts.joblib` or a Mumbai AQI CSV next to `app.py` to initialize live data.")
     st.stop()
 
 # ---------------------------------------------------------------------------
-# SIDEBAR (EXACT STYLING FROM YOUR FIRST WEBSITE + CSV UPLOADER)
+# 2. CONSISTENT LEFT SIDEBAR RAIL
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("### 🌫️ Mumbai AQI Intelligence")
-    st.caption("CPCB + IMD (43003 & 43057) + ERA5 • v3")
-    st.divider()
+    st.markdown("### Mumbai AQI Intelligence")
+    st.caption("CPCB + IMD (43003 & 43057) • ΔAQI Pipeline")
 
-    show_bands = st.toggle("Show CPCB AQI Color Zones", value=True)
+    page = st.radio(
+        "Navigation",
+        [
+            "Live Forecast",
+            "Scenario & Weather",
+            "Model Benchmarks",
+            "Test-Set Explorer",
+            "Historical Seasonality",
+        ],
+        label_visibility="collapsed",
+    )
+
+    st.divider()
+    show_zones = st.toggle("Show CPCB AQI Color Zones", value=True)
 
     st.markdown("#### CPCB AQI Scale")
-    for cat_name, rng_txt in CAT_RANGES:
-        color = CAT_COLORS[cat_name]
+    for label, rng, col in zip(BANDS, BAND_RANGES, COLORS):
         st.markdown(
-            f"""
-            <div class="legend-row">
-                <span><span class="legend-dot" style="background:{color};"></span>{cat_name}</span>
-                <span style="color:#94a3b8;">{rng_txt}</span>
-            </div>
-            """,
+            f'<div class="scale-row"><span><span class="dot" style="background:{col};"></span>{label}</span><span>{rng}</span></div>',
             unsafe_allow_html=True,
         )
 
@@ -311,36 +298,21 @@ with st.sidebar:
     up_csv = st.file_uploader("Upload newer CPCB readings (date, aqi)", type="csv")
     st.caption("Format: YYYY-MM-DD in `date` column.")
 
-    st.divider()
-    st.markdown("#### Dataset & v3 Pipeline")
-    st.markdown(
-        f"""
-- **Series:** Mumbai Daily AQI (2015–2026)
-- **Splits:** Purged 70 / 10 / 20
-  - Train: {meta.get('train_period', '2015–2023')}
-  - Val: {meta.get('val_period', '2023–2024')}
-  - Test: {meta.get('test_period', '2024–2026')}
-- **Target:** ΔAQI (change-based forecasting)
-- **Uncertainty:** 90% Split-Conformal Intervals
-        """
-    )
-
 if up_csv is not None:
     try:
         extra = pd.read_csv(up_csv)
         extra["date"] = pd.to_datetime(extra["date"], format="%Y-%m-%d")
         extra_s = extra.dropna(subset=["date", "aqi"]).set_index("date")["aqi"].astype(float)
-        aqi_full = extra_s.combine_first(aqi_full).sort_index()
+        aqi_raw = extra_s.combine_first(aqi_raw).sort_index()
     except Exception:
         st.sidebar.warning("Could not parse uploaded CSV; expected columns `date` and `aqi`.")
 
 # ---------------------------------------------------------------------------
-# CAUSAL FORECAST ENGINE
+# 3. CAUSAL FORECAST ENGINE
 # ---------------------------------------------------------------------------
-origin = aqi_full.index[-1]
-now = float(aqi_full.iloc[-1])
-lag_window = aqi_full.reindex(pd.date_range(origin - pd.Timedelta(days=13), origin)).ffill().bfill()
-conformal_df = art.get("conformal_df", pd.DataFrame()) if art else pd.DataFrame()
+origin_dt = aqi_raw.index[-1]
+aqi_today = float(aqi_raw.iloc[-1])
+lag_window = aqi_raw.reindex(pd.date_range(origin_dt - pd.Timedelta(days=13), origin_dt)).ffill().bfill()
 
 
 def run_forecast(wx_override: dict | None = None) -> pd.DataFrame:
@@ -349,19 +321,19 @@ def run_forecast(wx_override: dict | None = None) -> pd.DataFrame:
         wx.update(wx_override)
 
     rows = []
-    for h in H:
-        t_date = origin + pd.Timedelta(days=int(h))
+    for h in horizons:
+        t_date = origin_dt + pd.Timedelta(days=h)
         doy = t_date.dayofyear
         feat = {
-            "aqi_today": now,
+            "aqi_today": aqi_today,
             "lag1": float(lag_window.iloc[-2]),
             "lag2": float(lag_window.iloc[-3]),
             "lag6": float(lag_window.iloc[-7]),
             "avg3": float(lag_window.tail(3).mean()),
             "avg7": float(lag_window.tail(7).mean()),
             "std7": float(lag_window.tail(7).std()),
-            "diff1": float(now - lag_window.iloc[-2]),
-            "diff7": float(now - lag_window.iloc[-8]),
+            "diff1": float(aqi_today - lag_window.iloc[-2]),
+            "diff7": float(aqi_today - lag_window.iloc[-8]),
             "sin_doy": float(np.sin(2 * np.pi * doy / 365.25)),
             "cos_doy": float(np.cos(2 * np.pi * doy / 365.25)),
             "dow": float(t_date.dayofweek),
@@ -370,293 +342,138 @@ def run_forecast(wx_override: dict | None = None) -> pd.DataFrame:
             feat.setdefault(c, float(pd.to_numeric(wx.get(c, 0.0), errors="coerce") or 0.0))
 
         delta_pred = 0.0
-        m = live_models.get(int(h)) if isinstance(live_models, dict) else None
+        m = live_models.get(h) if isinstance(live_models, dict) else None
         if m is not None and v2_cols:
-            X_df = (
-                pd.DataFrame([[feat[c] for c in v2_cols]], columns=v2_cols)
-                .apply(pd.to_numeric, errors="coerce")
-                .fillna(0.0)
-            )
+            X_df = pd.DataFrame([[feat[c] for c in v2_cols]], columns=v2_cols).apply(pd.to_numeric, errors="coerce").fillna(0.0)
             delta_pred = float(m.predict(X_df)[0])
 
-        pred_val = float(np.clip(now + delta_pred, 0.0, 500.0))
+        pred_val = float(np.clip(aqi_today + delta_pred, 0.0, 500.0))
         hw = 20.0
-        if not conformal_df.empty and "Horizon" in conformal_df.columns:
-            match_ci = conformal_df[conformal_df["Horizon"] == f"+{h}d"]
-            if not match_ci.empty and "Interval_Half_Width_AQI" in match_ci.columns:
-                hw = float(match_ci["Interval_Half_Width_AQI"].iloc[0])
-        elif art is not None and "test_explorer" in art and int(h) in art["test_explorer"]:
-            e = art["test_explorer"][int(h)]
+        if art is not None and "test_explorer" in art and h in art["test_explorer"]:
+            e = art["test_explorer"][h]
             if "V2 Ridge" in e.get("preds", {}):
                 hw = float(np.quantile(np.abs(np.array(e["y_true"]) - np.array(e["preds"]["V2 Ridge"])), 0.9))
 
-        b_i = band_idx(pred_val)
+        b_idx = band_idx(pred_val)
         rows.append(
             {
-                "horizon": f"+{h}d",
-                "h_int": int(h),
-                "date": t_date,
-                "aqi": round(pred_val, 1),
-                "delta": round(pred_val - now, 1),
-                "err": round(hw, 1),
-                "ci_low": round(max(0.0, pred_val - hw), 1),
-                "ci_high": round(min(500.0, pred_val + hw), 1),
-                "band": BANDS[b_i],
-                "color": CAT_COLORS[BANDS[b_i]],
+                "Horizon": f"+{h}d",
+                "Date": t_date,
+                "Day": t_date.strftime("%a %d %b"),
+                "Forecast_AQI": round(pred_val, 1),
+                "Delta": round(pred_val - aqi_today, 1),
+                "CI_Low": round(max(0.0, pred_val - hw), 1),
+                "CI_High": round(min(500.0, pred_val + hw), 1),
+                "Band": BANDS[b_idx],
+                "Color": COLORS[b_idx],
+                "Advice": ADVICE[b_idx],
             }
         )
     return pd.DataFrame(rows)
 
 
-fc = run_forecast()
+fc_df = run_forecast()
+d1 = fc_df.iloc[0]
+d7 = fc_df.iloc[-1]
+b_now = band_idx(aqi_today)
 
 # ---------------------------------------------------------------------------
-# HERO HEADER & CPCB SCALE BAR + HORIZON KPI CARDS (FIRST WEBSITE STYLING)
+# 4. UNIFORM TOP HEADER & KPI STRIP (SHARED ACROSS ALL PAGES)
 # ---------------------------------------------------------------------------
 st.markdown(
     """
-    <div class="hero-box" style="text-align: center;">
-        <h2 class="hero-title" style="margin: 0; padding: 0;">Historical Data-Based AQI Prediction & Forecasting System</h2>
-        <p class="hero-sub">Mumbai Daily Air Quality (2015–2026) • IMD &amp; ERA5 Meteorological Fusion • Multi-Horizon ΔAQI Forecasting</p>
+    <div class="sys-header">
+        <div class="sys-title">Historical Data-Based AQI Prediction &amp; Forecasting System</div>
+        <div class="sys-subtitle">Mumbai Daily Air Quality (2015–2026) • Multi-Horizon ΔAQI Modeling &amp; Meteorological Fusion</div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-now_band = BANDS[band_idx(now)]
-st.write(f"Last CPCB reading: **{now:.0f} ({now_band})** on **{origin:%d %b %Y}**.")
-
-# CPCB 0-500 visual indicator strip
-marker = min(now, 500.0) / 5.0
-widths = [50, 50, 100, 100, 100, 100]
-strip = "".join(
-    f'<div style="flex:{w};background:{CAT_COLORS[b]};height:14px"></div>'
-    for w, b in zip(widths, BANDS)
-)
-st.markdown(
-    f'<div style="display:flex;border-radius:8px;overflow:hidden;border:1px solid rgba(148,163,184,0.25);">{strip}</div>'
-    f'<div style="margin-left:calc({marker}% - 7px);font-size:13px;color:#f8fafc;">▲</div>',
+k1, k2, k3, k4 = st.columns(4)
+k1.markdown(
+    f'<div class="kpi-box"><div class="kpi-label">Latest Observed ({origin_dt:%Y-%m-%d})</div>'
+    f'<div class="kpi-num">{aqi_today:.0f}</div>'
+    f'<div class="kpi-meta"><span class="dot" style="background:{COLORS[b_now]};"></span>{BANDS[b_now]}</div></div>',
     unsafe_allow_html=True,
 )
-st.caption("CPCB scale (0 to 500): " + " • ".join(f"{b} ({r})" for b, r in CAT_RANGES))
-
-
-def kpi_html(label, value, badge_cat, subtext):
-    bg = CAT_COLORS.get(badge_cat, "#94a3b8")
-    return f"""
-    <div class="kpi-card" style="border-top: 3px solid {bg};">
-        <div class="kpi-label">{label}</div>
-        <div class="kpi-value">{value}<span class="cat-pill" style="background:{bg};">{badge_cat}</span></div>
-        <div class="kpi-sub">{subtext}</div>
-    </div>
-    """
-
-
-kpi_cols = st.columns(len(fc))
-for col, r in zip(kpi_cols, fc.itertuples()):
-    with col:
-        st.markdown(
-            kpi_html(
-                f"{r.horizon} ({r.date:%a %d %b})",
-                f"{r.aqi:.0f}",
-                r.band,
-                f"{r.delta:+.0f} pts • 90% CI [{r.ci_low:.0f}–{r.ci_high:.0f}]",
-            ),
-            unsafe_allow_html=True,
-        )
-
-st.markdown("<br>", unsafe_allow_html=True)
-
-# ---------------------------------------------------------------------------
-# 5 CONTENT TABS (EXACT CONTENT & Q&A PLANNER FROM YOUR DOCUMENT)
-# ---------------------------------------------------------------------------
-t1, t2, t3, t4, t5 = st.tabs(
-    [
-        "📈 Forecast & Plan Your Day",
-        "📅 History & Seasonality",
-        "🌦️ Weather & What-If",
-        "🎯 How Accurate Is It",
-        "ℹ️ About & Methodology",
-    ]
+k2.markdown(
+    f'<div class="kpi-box"><div class="kpi-label">Next-Day ({d1["Date"]:%Y-%m-%d})</div>'
+    f'<div class="kpi-num">{d1["Forecast_AQI"]:.0f}</div>'
+    f'<div class="kpi-meta">{d1["Delta"]:+.0f} vs latest • {d1["Band"]}</div></div>',
+    unsafe_allow_html=True,
+)
+k3.markdown(
+    f'<div class="kpi-box"><div class="kpi-label">+7 Day ({d7["Date"]:%Y-%m-%d})</div>'
+    f'<div class="kpi-num">{d7["Forecast_AQI"]:.0f}</div>'
+    f'<div class="kpi-meta">{d7["Delta"]:+.0f} vs latest • {d7["Band"]}</div></div>',
+    unsafe_allow_html=True,
+)
+k4.markdown(
+    f'<div class="kpi-box"><div class="kpi-label">90% Interval (+7d)</div>'
+    f'<div class="kpi-num">{d7["CI_Low"]:.0f}–{d7["CI_High"]:.0f}</div>'
+    f'<div class="kpi-meta">Split-conformal range • {d7["Band"]}</div></div>',
+    unsafe_allow_html=True,
 )
 
-# ==========================================
-# TAB 1: FORECAST + "PLAN YOUR DAY" Q&A
-# ==========================================
-with t1:
-    past = aqi_full[aqi_full.index >= origin - pd.Timedelta(days=45)]
-    x_fc = [origin] + list(fc["date"])
-    y_fc = [now] + list(fc["aqi"])
-    y_hi = [now] + list(fc["ci_high"])
-    y_lo = [now] + list(fc["ci_low"])
-    fc_colors = [CAT_COLORS[now_band]] + list(fc["color"])
+st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
+
+# ---------------------------------------------------------------------------
+# 5. PAGE VIEWS
+# ---------------------------------------------------------------------------
+if page == "Live Forecast":
+    st.markdown('<div class="section-card"><div class="section-heading">Recent Trend &amp; Multi-Horizon Forecast</div>', unsafe_allow_html=True)
+    hist_tail = aqi_raw[aqi_raw.index >= origin_dt - pd.Timedelta(days=35)]
+    x_fc = [origin_dt] + list(fc_df["Date"])
+    y_fc = [aqi_today] + list(fc_df["Forecast_AQI"])
+    y_hi = [aqi_today] + list(fc_df["CI_High"])
+    y_lo = [aqi_today] + list(fc_df["CI_Low"])
 
     fig = go.Figure()
-    if show_bands:
-        add_aqi_bands(fig, y_max=max(float(past.max()), float(fc["ci_high"].max())) + 25)
-
+    add_cpcb_zones(fig, show_zones)
     fig.add_trace(go.Scatter(x=x_fc, y=y_hi, line=dict(width=0), showlegend=False, hoverinfo="skip"))
     fig.add_trace(
         go.Scatter(
-            x=x_fc,
-            y=y_lo,
-            line=dict(width=0),
-            fill="tonexty",
-            fillcolor="rgba(56, 189, 248, 0.14)",
-            name="Typical 90% Error Range",
+            x=x_fc, y=y_lo, line=dict(width=0), fill="tonexty",
+            fillcolor="rgba(56, 189, 248, 0.14)", name="90% Interval",
         )
     )
+    fig.add_trace(go.Scatter(x=hist_tail.index, y=hist_tail.values, name="Observed AQI", line=dict(color="#94A3B8", width=2.2)))
     fig.add_trace(
         go.Scatter(
-            x=past.index,
-            y=past.values,
-            mode="lines+markers",
-            name="Observed (Last 45 Days)",
-            line=dict(color="#38bdf8", width=2.6),
-            marker=dict(size=4, color="#e0f2fe"),
+            x=x_fc, y=y_fc, name="Forecast AQI",
+            line=dict(color="#38BDF8", width=3, dash="dash"),
+            mode="lines+markers", marker=dict(size=7, color="#D49642"),
         )
     )
-    fig.add_trace(
-        go.Scatter(
-            x=x_fc,
-            y=y_fc,
-            mode="lines+markers",
-            name="V2-IMD Forecast (ΔAQI)",
-            line=dict(color="#f97316", width=3, dash="dash"),
-            marker=dict(size=9, color=fc_colors, line=dict(width=1.5, color="#0f172a")),
+    st.plotly_chart(apply_chart_theme(fig, height=370), use_container_width=True)
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    left, right = st.columns([1.45, 1])
+    with left:
+        st.markdown('<div class="section-card"><div class="section-heading">Horizon Schedule &amp; Uncertainty</div>', unsafe_allow_html=True)
+        tbl = fc_df[["Horizon", "Day", "Forecast_AQI", "Delta", "CI_Low", "CI_High", "Band"]].copy()
+        st.dataframe(tbl, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download Forecast CSV",
+            data=tbl.to_csv(index=False).encode("utf-8"),
+            file_name="mumbai_aqi_forecast.csv",
+            mime="text/csv",
         )
-    )
-    fig.update_layout(
-        title="Mumbai AQI: Recent 45-Day Trend & Multi-Horizon Forecast",
-        xaxis_title="Date",
-        yaxis_title="CPCB AQI",
-        hovermode="x unified",
-    )
-    st.plotly_chart(style_plotly(fig, height=420), use_container_width=True)
+        st.markdown("</div>", unsafe_allow_html=True)
 
-    # --- INTERACTIVE Q&A: PLAN YOUR DAY (EXACT LOGIC FROM YOUR DOCUMENT) ---
-    st.subheader("Plan your day")
-    days = {f"{d:%a %d %b} ({h})": n for n, (d, h) in enumerate(zip(fc["date"], fc["horizon"]))}
-    pick = st.radio("Which day?", list(days), horizontal=True)
-    who = st.radio(
-        "Who is going out?",
-        ["Healthy adult", "Child, older person, or asthma/heart/lung patient"],
-        horizontal=True,
-    )
-    what = st.radio(
-        "What will you do?",
-        ["Walk or commute", "Run, sport or hard work"],
-        horizontal=True,
-    )
-
-    r_pick = fc.iloc[days[pick]]
-    i_band = band_idx(r_pick["aqi"])
-    sensitive = who != "Healthy adult"
-    hard = what != "Walk or commute"
-
-    table = {
-        (False, False): [0, 0, 0, 1, 2, 2],
-        (False, True): [0, 0, 1, 2, 2, 2],
-        (True, False): [0, 0, 1, 2, 2, 2],
-        (True, True): [0, 1, 2, 2, 2, 2],
-    }
-    level = table[(sensitive, hard)][i_band]
-    box = [st.success, st.warning, st.error][level]
-    verdict = ["Go ahead", "Go, but take it easy", "Better to postpone or stay indoors"][level]
-
-    box(
-        f"### {verdict}\n"
-        f"Expected AQI **{r_pick['aqi']:.0f} ({BANDS[i_band]})** on **{r_pick['date']:%a %d %b}**. "
-        f"{ADVICE[i_band][1 if sensitive else 0]}"
-    )
-    st.write(
-        f"The actual value will usually fall between **{r_pick['ci_low']:.0f} and {r_pick['ci_high']:.0f}** "
-        f"(±{r_pick['err']:.0f} AQI points, 90% split-conformal range)."
-    )
-    if r_pick["date"].date() < pd.Timestamp.now(tz="Asia/Kolkata").date():
-        st.caption("This date has already passed. Upload newer readings in the sidebar to plan ahead.")
-    st.caption("A simple guide based on the forecast CPCB band, not medical advice.")
-
-# ==========================================
-# TAB 2: HISTORY & SEASONALITY
-# ==========================================
-with t2:
-    st.subheader("Mumbai Long-Term Air Quality Patterns (2015–2026)")
-    df_h = pd.DataFrame(
-        {
-            "date": aqi_full.index,
-            "aqi": aqi_full.values,
-            "year": aqi_full.index.year,
-            "month": aqi_full.index.month,
-            "band": [aqi_to_cat(v) for v in aqi_full.values],
-        }
-    )
-
-    month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    monthly = df_h.groupby("month")["aqi"].mean().reset_index()
-    monthly["month_name"] = monthly["month"].apply(lambda m: month_names[m - 1])
-    monthly["color"] = monthly["aqi"].apply(lambda v: CAT_COLORS[aqi_to_cat(v)])
-
-    yearly = df_h.groupby("year")["aqi"].mean().reset_index()
-
-    h1, h2 = st.columns(2)
-    with h1:
-        fig_m = go.Figure(
-            go.Bar(
-                x=monthly["month_name"],
-                y=monthly["aqi"].round(1),
-                marker_color=monthly["color"],
-                text=monthly["aqi"].round(0).astype(int),
-                textposition="outside",
+    with right:
+        st.markdown('<div class="section-card"><div class="section-heading">CPCB Guidance by Horizon</div>', unsafe_allow_html=True)
+        for _, r in fc_df.iloc[[0, -1]].iterrows():
+            st.markdown(
+                f'<div class="scale-row"><strong>{r["Horizon"]} ({r["Day"]}) • {r["Forecast_AQI"]:.0f} ({r["Band"]})</strong></div>'
+                f'<p style="color:#CBD5E1;font-size:0.86rem;margin:0.35rem 0 0.85rem 0;">{r["Advice"]}</p>',
+                unsafe_allow_html=True,
             )
-        )
-        fig_m.update_layout(title="Average AQI by Month (Monsoon Clean vs. Winter Peak)", yaxis_title="Mean AQI")
-        st.plotly_chart(style_plotly(fig_m, height=380), use_container_width=True)
+        st.markdown("</div>", unsafe_allow_html=True)
 
-    with h2:
-        fig_y = go.Figure(
-            go.Scatter(
-                x=yearly["year"],
-                y=yearly["aqi"].round(1),
-                mode="lines+markers+text",
-                text=yearly["aqi"].round(0).astype(int),
-                textposition="top center",
-                line=dict(color="#38bdf8", width=3),
-                marker=dict(size=9, color="#f8fafc"),
-            )
-        )
-        fig_y.update_layout(title="Yearly Mean AQI (Post-2023 Distribution Shift)", xaxis_title="Year", yaxis_title="Mean AQI")
-        st.plotly_chart(style_plotly(fig_y, height=380), use_container_width=True)
-
-    b1, b2 = st.columns(2)
-    with b1:
-        piv_hm = df_h.pivot_table(index="year", columns="month", values="aqi", aggfunc="mean")
-        piv_hm.columns = [month_names[m - 1] for m in piv_hm.columns]
-        fig_hm = px.imshow(
-            piv_hm.round(0),
-            text_auto=True,
-            color_continuous_scale="YlOrRd",
-            aspect="auto",
-            title="Year × Month Mean AQI Heatmap",
-        )
-        st.plotly_chart(style_plotly(fig_hm, height=420), use_container_width=True)
-
-    with b2:
-        share = pd.crosstab(df_h["year"], df_h["band"], normalize="index") * 100
-        share = share[[b for b in BANDS if b in share.columns]]
-        fig_sh = px.bar(
-            share.round(1),
-            color_discrete_map=CAT_COLORS,
-            title="Annual CPCB Category Composition (% of Days)",
-            labels={"value": "% of Days", "year": "Year"},
-        )
-        st.plotly_chart(style_plotly(fig_sh, height=420), use_container_width=True)
-
-# ==========================================
-# TAB 3: WEATHER AND WHAT-IF
-# ==========================================
-with t3:
-    st.subheader("Meteorological Sensitivity & What-If Scenario Simulator")
+elif page == "Scenario & Weather":
+    st.markdown('<div class="section-card"><div class="section-heading">Input Sensitivity &amp; Weather Context</div>', unsafe_allow_html=True)
     c1, c2, c3 = st.columns(3)
     dw = c1.slider("Wind speed shift (km/h)", -8.0, 15.0, 0.0, 0.5)
     dr = c2.slider("24h rainfall shift (mm)", 0.0, 50.0, 0.0, 2.0)
@@ -669,220 +486,212 @@ with t3:
         "rain_3d_sum": float(base_wx.get("rain_3d_sum", 0.0)) + dr,
         "humidity_mean": float(np.clip(float(base_wx.get("humidity_mean", 70.0)) + dh, 0.0, 100.0)),
     }
-    scen_fc = run_forecast(override)
+    scen_df = run_forecast(override)
 
     fig_s = go.Figure()
-    if show_bands:
-        add_aqi_bands(fig_s, y_max=max(float(fc["aqi"].max()), float(scen_fc["aqi"].max())) + 30)
+    add_cpcb_zones(fig_s, show_zones)
     fig_s.add_trace(
         go.Scatter(
-            x=fc["date"],
-            y=fc["aqi"],
-            mode="lines+markers",
-            name="Baseline Forecast",
-            line=dict(color="#38bdf8", width=3),
-            marker=dict(size=8),
+            x=fc_df["Day"], y=fc_df["Forecast_AQI"],
+            mode="lines+markers", name="Baseline Forecast",
+            line=dict(color="#38BDF8", width=2.8), marker=dict(size=7),
         )
     )
     fig_s.add_trace(
         go.Scatter(
-            x=scen_fc["date"],
-            y=scen_fc["aqi"],
-            mode="lines+markers",
-            name="What-If Weather Scenario",
-            line=dict(color="#f97316", width=3, dash="dash"),
-            marker=dict(size=9),
+            x=scen_df["Day"], y=scen_df["Forecast_AQI"],
+            mode="lines+markers", name="Scenario Forecast",
+            line=dict(color="#D49642", width=2.8, dash="dash"), marker=dict(size=8),
         )
     )
-    fig_s.update_layout(
-        title="Baseline vs. Simulated Weather Scenario Across Forecast Horizons",
-        xaxis_title="Forecast Date",
-        yaxis_title="Predicted AQI",
-        hovermode="x unified",
-    )
-    st.plotly_chart(style_plotly(fig_s, height=380), use_container_width=True)
+    fig_s.update_layout(xaxis_title="Forecast Horizon", yaxis_title="Predicted AQI", hovermode="x unified")
+    st.plotly_chart(apply_chart_theme(fig_s, height=350), use_container_width=True)
+    st.markdown("</div>", unsafe_allow_html=True)
 
-    w_left, w_right = st.columns(2)
-    corr_df = art.get("corr_summary", pd.DataFrame()) if art else pd.DataFrame()
-    if not corr_df.empty and {"Feature", "Raw_Correlation", "Deseasonalized_Anomaly_r"}.issubset(corr_df.columns):
-        with w_left:
+    w_left, w_right = st.columns([1.25, 1])
+    with w_left:
+        st.markdown('<div class="section-card"><div class="section-heading">IMD + ERA5 Driver Correlations</div>', unsafe_allow_html=True)
+        corr_df = art.get("corr_summary", pd.DataFrame()) if art else pd.DataFrame()
+        if not corr_df.empty and {"Feature", "Raw_Correlation", "Deseasonalized_Anomaly_r"}.issubset(corr_df.columns):
             corr_sorted = corr_df.sort_values("Raw_Correlation")
             fig_cr = go.Figure()
             fig_cr.add_trace(
                 go.Bar(
-                    y=corr_sorted["Feature"],
-                    x=corr_sorted["Raw_Correlation"],
-                    name="Raw Seasonal r",
-                    orientation="h",
-                    marker_color="#f97316",
+                    y=corr_sorted["Feature"], x=corr_sorted["Raw_Correlation"],
+                    name="Raw Seasonal r", orientation="h", marker_color="#D49642",
                 )
             )
             fig_cr.add_trace(
                 go.Bar(
-                    y=corr_sorted["Feature"],
-                    x=corr_sorted["Deseasonalized_Anomaly_r"],
-                    name="Deseasonalized Daily Anomaly r",
-                    orientation="h",
-                    marker_color="#22c55e",
+                    y=corr_sorted["Feature"], x=corr_sorted["Deseasonalized_Anomaly_r"],
+                    name="Deseasonalized Anomaly r", orientation="h", marker_color="#2E9E5B",
                 )
             )
-            fig_cr.update_layout(
-                title="IMD + ERA5 Weather Drivers: Seasonal vs. Daily Anomaly Effect",
-                xaxis_title="Correlation (r) with CPCB AQI",
-                barmode="group",
-            )
-            st.plotly_chart(style_plotly(fig_cr, height=380), use_container_width=True)
+            fig_cr.update_layout(xaxis_title="Correlation (r) with CPCB AQI", barmode="group")
+            st.plotly_chart(apply_chart_theme(fig_cr, height=340), use_container_width=True)
+        else:
+            st.caption("Driver correlation summary not present in loaded artifact.")
+        st.markdown("</div>", unsafe_allow_html=True)
 
     with w_right:
-        st.markdown("#### Live Open-Meteo 7-Day Weather Reference (Mumbai)")
+        st.markdown('<div class="section-card"><div class="section-heading">Open-Meteo 7-Day Weather Reference (Mumbai)</div>', unsafe_allow_html=True)
         wx_7d = load_open_meteo()
         if wx_7d is not None:
             st.dataframe(wx_7d, use_container_width=True, hide_index=True)
         else:
-            st.info("External Open-Meteo weather feed is offline in this environment; cached IMD/ERA5 baseline state is active.")
+            st.caption("External weather feed unavailable in current session.")
+        st.markdown("</div>", unsafe_allow_html=True)
 
-# ==========================================
-# TAB 4: HOW ACCURATE IS IT
-# ==========================================
-with t4:
-    st.subheader(f"Untouched Holdout Benchmarks & Error Diagnostics ({meta.get('test_period', '2024–2026')})")
-
+elif page == "Model Benchmarks":
+    st.markdown('<div class="section-card"><div class="section-heading">Holdout Model Benchmarks</div>', unsafe_allow_html=True)
     lb = art.get("leaderboard", pd.DataFrame()).copy() if art else pd.DataFrame()
     if not lb.empty:
         if "Category_acc" in lb.columns and "Category_Acc" not in lb.columns:
             lb["Category_Acc"] = lb["Category_acc"]
-        metrics_avail = [m for m in ["MAE", "RMSE", "Skill_vs_Pers", "MAE_highAQI", "Category_Acc"] if m in lb.columns]
-        col_m1, col_m2 = st.columns([1, 2])
-        metric = col_m1.selectbox("Evaluation Metric", metrics_avail, index=0)
-        lower_is_better = metric in ["MAE", "RMSE", "MAE_highAQI"]
+        metrics = [m for m in ["MAE", "RMSE", "Skill_vs_Pers", "MAE_highAQI", "Category_Acc"] if m in lb.columns]
+        m_sel = st.selectbox("Metric", metrics, index=0)
+        lower_is_better = m_sel in ["MAE", "RMSE", "MAE_highAQI"]
 
         c_left, c_right = st.columns(2)
         with c_left:
-            fig_bar = px.bar(
-                lb,
-                x="Horizon",
-                y=metric,
-                color="Model",
-                barmode="group",
+            fig_b = px.bar(
+                lb, x="Horizon", y=m_sel, color="Model", barmode="group", text_auto=".2f",
                 color_discrete_map=MODEL_COLORS,
-                title=f"Test {metric} by Model & Horizon ({'Lower' if lower_is_better else 'Higher'} is Better)",
             )
-            fig_bar.update_xaxes(type="category", title="Forecast Horizon (Days Ahead)")
-            st.plotly_chart(style_plotly(fig_bar, height=400), use_container_width=True)
+            fig_b.update_xaxes(type="category", title="Forecast Horizon (Days Ahead)")
+            st.plotly_chart(apply_chart_theme(fig_b, height=370), use_container_width=True)
 
         with c_right:
-            fig_line = px.line(
-                lb,
-                x="Horizon",
-                y=metric,
-                color="Model",
-                markers=True,
+            fig_l = px.line(
+                lb, x="Horizon", y=m_sel, color="Model", markers=True,
                 color_discrete_map=MODEL_COLORS,
-                title=f"{metric} Progression Across Horizons",
             )
-            fig_line.update_traces(line=dict(width=2.5), marker=dict(size=7))
-            fig_line.update_xaxes(title="Days Ahead", tickvals=H)
-            st.plotly_chart(style_plotly(fig_line, height=400), use_container_width=True)
+            fig_l.update_traces(line=dict(width=2.4), marker=dict(size=7))
+            fig_l.update_xaxes(title="Days Ahead", tickvals=horizons)
+            st.plotly_chart(apply_chart_theme(fig_l, height=370), use_container_width=True)
 
-        st.markdown("#### Detailed Comparison Matrix (Best per Horizon Highlighted)")
-        piv = lb.pivot(index="Model", columns="Horizon", values=metric).round(3)
+        st.markdown("</div>", unsafe_allow_html=True)
+
+        st.markdown('<div class="section-card"><div class="section-heading">Horizon Comparison Matrix</div>', unsafe_allow_html=True)
+        piv = lb.pivot(index="Model", columns="Horizon", values=m_sel).round(3)
         piv.columns = [f"+{c}d" for c in piv.columns]
         styled_piv = (
-            piv.style.highlight_min(axis=0, color="#14532d")
+            piv.style.highlight_min(axis=0, color="#14532D")
             if lower_is_better
-            else piv.style.highlight_max(axis=0, color="#14532d")
+            else piv.style.highlight_max(axis=0, color="#14532D")
         )
         st.dataframe(styled_piv.format("{:.3f}"), use_container_width=True)
 
-    # Interactive Test-Set Explorer
+        boot_df = art.get("bootstrap_df", pd.DataFrame()) if art else pd.DataFrame()
+        if not boot_df.empty and "Block" in boot_df.columns:
+            st.markdown('<div class="section-heading" style="margin-top:1rem;">14-Day Block-Bootstrap Significance</div>', unsafe_allow_html=True)
+            st.dataframe(boot_df[boot_df["Block"] == 14].drop(columns=["Block"]), use_container_width=True, hide_index=True)
+        st.markdown("</div>", unsafe_allow_html=True)
+    else:
+        st.caption("Benchmark table not present in loaded artifact.")
+        st.markdown("</div>", unsafe_allow_html=True)
+
+elif page == "Test-Set Explorer":
+    st.markdown('<div class="section-card"><div class="section-heading">Holdout Trajectory &amp; Band Alignment</div>', unsafe_allow_html=True)
     te = art.get("test_explorer", {}) if art else {}
     if te:
-        st.divider()
-        st.subheader("Interactive Test-Set Explorer & CPCB Band Confusion Matrix")
-        avail_h = sorted(te.keys())
-        sample_preds = list(te[avail_h[0]].get("preds", {}).keys())
+        h_keys = sorted(te.keys())
+        sample_preds = list(te[h_keys[0]].get("preds", {}).keys())
         default_m = next((m for m in ["V2 Ridge", "Hybrid", "BiGRU (5-seed mean)", "LSTM (5-seed mean)"] if m in sample_preds), sample_preds[0])
 
-        col_a, col_b, col_c = st.columns(3)
-        h_sel = col_a.selectbox("Forecast Horizon (Days Ahead)", avail_h, index=0)
-        m_sel = col_b.selectbox("Model to Inspect", sample_preds, index=sample_preds.index(default_m))
-        n_days = col_c.slider("Recent Test Days Window", min_value=60, max_value=365, value=150)
+        c1, c2, c3 = st.columns(3)
+        h_pick = c1.selectbox("Horizon", h_keys, format_func=lambda x: f"+{x}d")
+        m_pick = c2.selectbox("Model", sample_preds, index=sample_preds.index(default_m))
+        n_days = c3.slider("Recent Test Window (Days)", min_value=60, max_value=365, value=150)
 
-        ex_h = te[h_sel]
-        y_full = np.array(ex_h["y_true"], dtype=float)
-        p_full = np.array(ex_h["preds"][m_sel], dtype=float)
-        b_full = np.array(ex_h["preds"].get("Persistence", p_full), dtype=float)
-        dt_full = pd.to_datetime(ex_h["dates"])
+        ex_h = te[h_pick]
+        y_t = np.array(ex_h["y_true"], dtype=float)
+        y_p = np.array(ex_h["preds"][m_pick], dtype=float)
+        y_pers = np.array(ex_h["preds"].get("Persistence", y_p), dtype=float)
+        dt_t = pd.to_datetime(ex_h["dates"])
 
-        mae_m = float(np.mean(np.abs(y_full - p_full)))
-        mae_b = float(np.mean(np.abs(y_full - b_full)))
-        rmse_m = float(np.sqrt(np.mean((y_full - p_full) ** 2)))
-        gain_pct = 100.0 * (mae_b - mae_m) / max(mae_b, 1e-8)
-        cat_acc = 100.0 * float(np.mean([band_idx(y) == band_idx(p) for y, p in zip(y_full, p_full)]))
+        mae_m = float(np.mean(np.abs(y_t - y_p)))
+        mae_b = float(np.mean(np.abs(y_t - y_pers)))
+        rmse_m = float(np.sqrt(np.mean((y_t - y_p) ** 2)))
+        cat_acc = 100.0 * float(np.mean([band_idx(y) == band_idx(p) for y, p in zip(y_t, y_p)]))
 
-        k1, k2, k3, k4 = st.columns(4)
-        k1.metric(f"{m_sel} MAE (+{h_sel}d)", f"{mae_m:.2f}", delta=f"{mae_m - mae_b:+.2f} vs Persistence", delta_color="inverse")
-        k2.metric(f"{m_sel} RMSE", f"{rmse_m:.2f}")
-        k3.metric("Gain vs Persistence", f"{gain_pct:+.1f}%")
-        k4.metric("CPCB Category Accuracy", f"{cat_acc:.1f}%")
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric(f"MAE (+{h_pick}d)", f"{mae_m:.2f}", delta=f"{mae_m - mae_b:+.2f} vs Persistence", delta_color="inverse")
+        m2.metric("RMSE", f"{rmse_m:.2f}")
+        m3.metric("Persistence MAE", f"{mae_b:.2f}")
+        m4.metric("CPCB Band Accuracy", f"{cat_acc:.1f}%")
 
-        idx_sl = dt_full[-n_days:]
-        fig_test = go.Figure()
-        if show_bands:
-            add_aqi_bands(fig_test, y_max=float(np.max(y_full[-n_days:])) + 25)
-        fig_test.add_trace(go.Scatter(x=idx_sl, y=y_full[-n_days:], name="Actual AQI", line=dict(color="#f8fafc", width=2.4)))
-        fig_test.add_trace(
-            go.Scatter(x=idx_sl, y=b_full[-n_days:], name="Persistence Baseline", line=dict(color="#64748b", width=1.6, dash="dot"))
-        )
-        fig_test.add_trace(
-            go.Scatter(x=idx_sl, y=p_full[-n_days:], name=m_sel, line=dict(color=MODEL_COLORS.get(m_sel, "#f97316"), width=2.4))
-        )
-        fig_test.update_layout(
-            title=f"+{h_sel}-Day Forecast vs Actual (Last {n_days} Test Days)",
-            xaxis_title="Forecast Origin Date",
-            yaxis_title="CPCB AQI",
-            hovermode="x unified",
-        )
-        st.plotly_chart(style_plotly(fig_test, height=400), use_container_width=True)
+        fig_e = go.Figure()
+        add_cpcb_zones(fig_e, show_zones)
+        fig_e.add_trace(go.Scatter(x=dt_t[-n_days:], y=y_t[-n_days:], name="Actual", line=dict(color="#F1F5F9", width=2.2)))
+        fig_e.add_trace(go.Scatter(x=dt_t[-n_days:], y=y_pers[-n_days:], name="Persistence", line=dict(color="#64748B", width=1.6, dash="dot")))
+        fig_e.add_trace(go.Scatter(x=dt_t[-n_days:], y=y_p[-n_days:], name=m_pick, line=dict(color=MODEL_COLORS.get(m_pick, "#38BDF8"), width=2.2)))
+        fig_e.update_layout(hovermode="x unified")
+        st.plotly_chart(apply_chart_theme(fig_e, height=370), use_container_width=True)
+        st.markdown("</div>", unsafe_allow_html=True)
 
         d_left, d_right = st.columns(2)
         with d_left:
+            st.markdown('<div class="section-card"><div class="section-heading">CPCB Band Confusion Matrix</div>', unsafe_allow_html=True)
             cm = pd.crosstab(
-                pd.Series([BANDS[band_idx(v)] for v in y_full], name="Actual (CPCB)"),
-                pd.Series([BANDS[band_idx(v)] for v in p_full], name="Predicted"),
+                pd.Series([BANDS[band_idx(v)] for v in y_t], name="Actual"),
+                pd.Series([BANDS[band_idx(v)] for v in y_p], name="Predicted"),
             )
-            st.markdown(f"**CPCB Category Confusion Matrix (+{h_sel}d • {m_sel})**")
             st.dataframe(cm, use_container_width=True)
+            st.markdown("</div>", unsafe_allow_html=True)
 
         with d_right:
+            st.markdown('<div class="section-card"><div class="section-heading">Top Feature Impact (Mean |SHAP|)</div>', unsafe_allow_html=True)
             shap_df = art.get("shap_summary", pd.DataFrame()) if art else pd.DataFrame()
             if not shap_df.empty and {"Feature", "Mean_Abs_SHAP"}.issubset(shap_df.columns):
                 top_shap = shap_df.sort_values("Mean_Abs_SHAP", ascending=True).tail(10)
-                fig_sh = px.bar(
-                    top_shap,
-                    x="Mean_Abs_SHAP",
-                    y="Feature",
-                    orientation="h",
-                    title="Top Feature Impact (Mean |SHAP| — V2-IMD Ridge)",
-                    color_discrete_sequence=["#38bdf8"],
-                )
-                st.plotly_chart(style_plotly(fig_sh, height=340), use_container_width=True)
+                fig_sh = px.bar(top_shap, x="Mean_Abs_SHAP", y="Feature", orientation="h", color_discrete_sequence=["#38BDF8"])
+                st.plotly_chart(apply_chart_theme(fig_sh, height=320), use_container_width=True)
+            else:
+                st.caption("SHAP feature summary not present in loaded artifact.")
+            st.markdown("</div>", unsafe_allow_html=True)
+    else:
+        st.caption("Test-set predictions not present in loaded artifact.")
+        st.markdown("</div>", unsafe_allow_html=True)
 
-# ==========================================
-# TAB 5: ABOUT & METHODOLOGY
-# ==========================================
-with t5:
-    st.subheader("System Architecture, Data Provenance & Statistical Rigor")
-    st.markdown(
-        """
-- **Multi-Source Data Provenance:** Combines official CPCB daily Mumbai AQI (2015–2026) with surface meteorological observations from **IMD Santacruz (43003)**, **IMD Colaba (43057)**, and **IMD Autographic Pressure**, using pre-validation calibrated ERA5 reanalysis only to fill remaining gaps.
-- **Leak-Free ΔAQI Framing:** Targets are never interpolated (`y_true` remains strictly raw). Models predict net change **ΔAQI = AQI(t + h) − AQI(t)** anchored to today's observed AQI, eliminating bias from Mumbai's post-2023 downward baseline shift.
-- **Purged Chronological Validation:** Evaluated on an untouched 2024–2026 holdout split with horizon-aware purge gaps, **14-day block-bootstrap** confidence intervals ($B = 2,000$), and **90% split-conformal prediction intervals**.
-- **Medical Disclaimer:** CPCB guidance and the *"Plan your day"* tool provide informational air-quality context only and do not constitute medical advice.
-        """
-    )
+else:  # Historical Seasonality
+    month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    df_s = pd.DataFrame({
+        "Date": aqi_raw.index,
+        "Year": aqi_raw.index.year,
+        "Month": aqi_raw.index.month,
+        "MonthName": [month_names[m - 1] for m in aqi_raw.index.month],
+        "AQI": aqi_raw.values,
+        "Band": [aqi_to_cat(v) for v in aqi_raw.values],
+    })
 
-    boot_df = art.get("bootstrap_df", pd.DataFrame()) if art else pd.DataFrame()
-    if not boot_df.empty and "Block" in boot_df.columns:
-        st.markdown("#### 14-Day Moving-Block Bootstrap Significance Table (B = 2,000)")
-        st.dataframe(boot_df[boot_df["Block"] == 14].drop(columns=["Block"]), use_container_width=True, hide_index=True)
+    st.markdown('<div class="section-card"><div class="section-heading">Monthly &amp; Annual Distribution</div>', unsafe_allow_html=True)
+    c1, c2 = st.columns(2)
+    with c1:
+        fig_m = px.box(
+            df_s, x="MonthName", y="AQI",
+            category_orders={"MonthName": month_names},
+            color_discrete_sequence=["#38BDF8"],
+        )
+        fig_m.update_xaxes(title="Month")
+        st.plotly_chart(apply_chart_theme(fig_m, height=360), use_container_width=True)
+    with c2:
+        share = pd.crosstab(df_s["Year"], df_s["Band"], normalize="index") * 100
+        share = share[[b for b in BANDS if b in share.columns]]
+        fig_y = px.bar(share, color_discrete_map=CAT_COLOR_MAP, labels={"value": "% of Days", "year": "Year"})
+        st.plotly_chart(apply_chart_theme(fig_y, height=360), use_container_width=True)
+    st.markdown("</div>", unsafe_allow_html=True)
+
+    st.markdown('<div class="section-card"><div class="section-heading">Year × Month Mean AQI &amp; Annual Trend</div>', unsafe_allow_html=True)
+    b1, b2 = st.columns(2)
+    with b1:
+        piv_hm = df_s.pivot_table(index="Year", columns="Month", values="AQI", aggfunc="mean")
+        piv_hm.columns = [month_names[m - 1] for m in piv_hm.columns]
+        fig_hm = px.imshow(piv_hm.round(0), text_auto=True, color_continuous_scale="YlOrRd", aspect="auto")
+        st.plotly_chart(apply_chart_theme(fig_hm, height=380), use_container_width=True)
+    with b2:
+        yearly = df_s.groupby("Year")["AQI"].mean().reset_index()
+        fig_yr = px.line(yearly, x="Year", y="AQI", markers=True, text=yearly["AQI"].round(0).astype(int), color_discrete_sequence=["#D49642"])
+        fig_yr.update_traces(textposition="top center", line=dict(width=2.6), marker=dict(size=8))
+        st.plotly_chart(apply_chart_theme(fig_yr, height=380), use_container_width=True)
+    st.markdown("</div>", unsafe_allow_html=True)
