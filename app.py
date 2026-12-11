@@ -41,6 +41,7 @@ h1, h2, h3, .big {{font-family:'Sora',sans-serif !important; color:{NAVY}}}
 .day {{background:#fff; border-radius:14px; border-top:7px solid; padding:12px 14px; margin-bottom:10px; color:{NAVY}}}
 .big {{font-size:2.3rem; line-height:1.2}}
 [data-testid="stMetric"], [data-testid="stPlotlyChart"] {{background:#fff; border:1px solid #e1e7ef; border-radius:14px; padding:10px}}
+[data-testid="stMetricLabel"], [data-testid="stMetricLabel"] *, [data-testid="stMetricValue"], [data-testid="stMetricValue"] * {{color:{NAVY} !important}}
 .stTabs [data-baseweb="tab"] p {{font-size:1.05rem; font-weight:600}}
 </style>""", unsafe_allow_html=True)
 
@@ -48,9 +49,11 @@ def band(v):
     return int(np.digitize(round(float(v)), EDGES, right=True))
 
 def show(fig, h=380):
-    fig.update_layout(height=h, template="plotly_white", margin=dict(l=10, r=10, t=60, b=10),
-                      font=dict(family="Source Sans 3, sans-serif", color=NAVY), paper_bgcolor="#fff",
-                      plot_bgcolor="#fff", legend=dict(orientation="h", title_text="", y=1.02, yanchor="bottom"))
+    fig.update_layout(height=h, template="plotly_white", margin=dict(l=10, r=25, t=110, b=45),
+                      font=dict(family="Source Sans 3, sans-serif", color=NAVY, size=12), paper_bgcolor="#fff",
+                      plot_bgcolor="#fff", title=dict(x=0.02, y=0.97, xanchor="left", yanchor="top", font=dict(size=15)),
+                      legend=dict(orientation="h", title_text="", y=1.02, yanchor="bottom", font=dict(size=11)))
+    fig.update_xaxes(automargin=True); fig.update_yaxes(automargin=True)
     st.plotly_chart(fig, use_container_width=True, theme=None)
 
 @st.cache_resource
