@@ -43,18 +43,53 @@ h1, h2, h3, .big {{font-family:'Sora',sans-serif !important; color:{NAVY}}}
 [data-testid="stMetric"], [data-testid="stPlotlyChart"] {{background:#fff; border:1px solid #e1e7ef; border-radius:14px; padding:10px}}
 [data-testid="stMetricLabel"], [data-testid="stMetricLabel"] *, [data-testid="stMetricValue"], [data-testid="stMetricValue"] * {{color:{NAVY} !important}}
 .stTabs [data-baseweb="tab"] p {{font-size:1.05rem; font-weight:600}}
+[data-testid="stPlotlyChart"] {{
+    overflow: visible !important;
+    width: 100% !important;
+}}
+
+[data-testid="stPlotlyChart"] > div {{
+    width: 100% !important;
+}}
 </style>""", unsafe_allow_html=True)
 
 def band(v):
     return int(np.digitize(round(float(v)), EDGES, right=True))
 
+
 def show(fig, h=380):
-    fig.update_layout(height=h, template="plotly_white", margin=dict(l=10, r=25, t=110, b=45),
-                      font=dict(family="Source Sans 3, sans-serif", color=NAVY, size=12), paper_bgcolor="#fff",
-                      plot_bgcolor="#fff", title=dict(x=0.02, y=0.97, xanchor="left", yanchor="top", font=dict(size=15)),
-                      legend=dict(orientation="h", title_text="", y=1.02, yanchor="bottom", font=dict(size=11)))
-    fig.update_xaxes(automargin=True); fig.update_yaxes(automargin=True)
-    st.plotly_chart(fig, use_container_width=True, theme=None)
+    fig.update_layout(
+        height=h,
+        autosize=True,
+        template="plotly_white",
+        margin=dict(l=10, r=25, t=110, b=45),
+        font=dict(family="Source Sans 3, sans-serif", color=NAVY, size=12),
+        paper_bgcolor="#fff",
+        plot_bgcolor="#fff",
+        title=dict(
+            x=0.02, y=0.97,
+            xanchor="left", yanchor="top",
+            font=dict(size=15)
+        ),
+        legend=dict(
+            orientation="h",
+            title_text="",
+            y=1.02,
+            yanchor="bottom",
+            font=dict(size=11)
+        )
+    )
+
+    fig.update_xaxes(automargin=True)
+    fig.update_yaxes(automargin=True)
+
+    st.plotly_chart(
+        fig,
+        use_container_width=True,
+        theme=None,
+        config={"responsive": True, "displayModeBar": False}
+    )
+
 
 @st.cache_resource
 def load_art():
