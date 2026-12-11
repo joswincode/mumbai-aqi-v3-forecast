@@ -262,15 +262,72 @@ with t4:
     st.dataframe(b[(b.Block == 14) & (b.Horizon == f"+{h}d")].drop(columns="Block"),
                  hide_index=True, use_container_width=True)
 
+
 with t5:
-    st.markdown(f"""
-**Data.** CPCB daily AQI, IMD Santacruz and Colaba weather, with ERA5 filling gaps and adding some variables.
+    st.title("About Our Project")
 
-**Live forecast.** Ridge regression predicting the change in AQI. It is not the deep model that won validation.
+    st.subheader("01 — Project Overview")
+    st.markdown("""
+    - Developed an urban air-quality prediction and forecasting platform focused on Mumbai.
+    - Combines historical AQI observations with meteorological information.
+    - Forecasts AQI at five future horizons: 1, 2, 3, 5 and 7 days.
+    - Aims to make air-quality trends and future pollution levels easier to understand.
+    """)
 
-**Test period.** {meta['test_period']}.
+    st.divider()
 
-**Error range.** 90th percentile of V2 Ridge test errors. The live model is refit on all data, so treat it as a guide.
+    st.subheader("02 — Our Data & Methodology")
+    st.markdown("""
+    - **Data sources:** CPCB for AQI, IMD for ground-based weather and ERA5 for supplementary weather data.
+    - Combined datasets into a unified daily time series.
+    - Applied data cleaning, missing-value handling and plausibility checks.
+    - Engineered AQI lag, rolling, calendar and weather features.
+    """)
 
-**Limits.** One city-wide value, no station detail, no pollutant breakdown, and sudden spikes are hard to predict.
-""")
+    st.divider()
+
+    st.subheader("03 — Machine Learning Approach")
+    st.markdown("""
+    - Explored Ridge Regression, XGBoost, LightGBM, GRU, LSTM, BiGRU and Conv1D-GRU.
+    - Tested persistence, climatology and ensemble approaches as comparisons.
+    - Predicted changes in AQI rather than directly predicting future AQI values.
+    - Selected the best-performing model separately for each forecast horizon using validation MAE.
+    """)
+
+    st.markdown("**Selected models from the V3 results:**")
+
+    st.table(pd.DataFrame({
+        "Forecast horizon": ["+1 day", "+2 days", "+3 days", "+5 days", "+7 days"],
+        "Selected model": ["LSTM", "LSTM", "BiGRU", "GRU", "BiGRU"]
+    }))
+
+    st.divider()
+
+    st.subheader("04 — Key Research Findings")
+    st.markdown("""
+    - Lag-1 AQI autocorrelation of approximately **0.889** indicates strong day-to-day pollution persistence.
+    - Historical analysis showed seasonal variations in Mumbai's AQI.
+    - Monsoon months generally showed cleaner conditions than November–February.
+    - Adding weather features improved Ridge Regression performance compared with its V1 configuration across all five horizons.
+    """)
+
+    st.divider()
+
+    st.subheader("05 — Model Reliability")
+    st.markdown("""
+    - Used chronological train-validation-test splits to prevent future information leakage.
+    - Evaluated models using MAE, RMSE, skill scores and AQI category consistency.
+    - Applied block-bootstrap analysis and 90% split-conformal prediction intervals.
+    - Used five independent training seeds to examine deep-learning model stability.
+    """)
+
+    st.divider()
+
+    st.subheader("06 — Limitations & Future Scope")
+    st.markdown("""
+    - Current predictions represent Mumbai at a city-wide level, not individual monitoring stations.
+    - Unexpected pollution spikes and extreme AQI categories remain challenging to predict.
+    - Current forecasting uses historical weather information rather than future weather forecasts.
+    - Future scope includes real-time weather forecasts, station-wise predictions and additional pollution indicators.
+    """)
+
