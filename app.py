@@ -40,7 +40,7 @@ h1, h2, h3, .big {{font-family:'Sora',sans-serif !important; color:{NAVY}}}
 .keys {{display:flex; flex-wrap:wrap; gap:14px; font-size:.85rem; color:#dbe6f2}}
 .day {{background:#fff; border-radius:14px; border-top:7px solid; padding:12px 14px; margin-bottom:10px; color:{NAVY}}}
 .big {{font-size:2.3rem; line-height:1.2}}
-[data-testid="stMetric"], [data-testid="stMetric"] * {color: #16365c !important;}
+[data-testid="stMetric"], [data-testid="stMetric"] * {color:{NAVY} !important;}
 [data-testid="stMetric"], [data-testid="stPlotlyChart"] {background:#fff; border:1px solid #e1e7ef; border-radius:14px; padding:10px}
 .stTabs [data-baseweb="tab"] p {{font-size:1.05rem; font-weight:600}}
 </style>""", unsafe_allow_html=True)
