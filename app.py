@@ -40,7 +40,7 @@ h1, h2, h3, .big {{font-family:'Sora',sans-serif !important; color:{NAVY}}}
 .keys {{display:flex; flex-wrap:wrap; gap:14px; font-size:.85rem; color:#dbe6f2}}
 .day {{background:#fff; border-radius:14px; border-top:7px solid; padding:12px 14px; margin-bottom:10px; color:{NAVY}}}
 .big {{font-size:2.3rem; line-height:1.2}}
-[data-testid="stMetric"] label, [data-testid="stMetric"] div {{color:{WHITE} !important}}
+[data-testid="stMetric"] label, [data-testid="stMetric"] div {{color:{NAVY} !important}}
 .stTabs [data-baseweb="tab"] p {{font-size:1.05rem; font-weight:600}}
 </style>""", unsafe_allow_html=True)
 
@@ -172,6 +172,10 @@ with t1:
     st.download_button("Download forecast CSV", out.to_csv(index=False), "mumbai_aqi_forecast.csv")
 
 with t2:
+    st.markdown(
+        '<style>[data-testid="stMetric"] * {color: #16365c !important;}</style>',
+        unsafe_allow_html=True,
+    )
     y = st.selectbox("Year", sorted(aqi.index.year.unique(), reverse=True))
     s = aqi[aqi.index.year == y]
     m1, m2, m3 = st.columns(3)
