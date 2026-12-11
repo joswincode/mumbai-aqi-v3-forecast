@@ -248,7 +248,7 @@ with t4:
     k[2].metric("Days above 100 caught", f"{(bad & flag).sum() / max(bad.sum(), 1):.0%}")
     k[3].metric("Alerts that were right", f"{(bad & flag).sum() / max(flag.sum(), 1):.0%}")
     ts = pd.DataFrame({"Date": pd.to_datetime(e["dates"]), "Actual": y_true, "Predicted": p})
-    show(px.line(ts, x="Date", y=["Actual", "Predicted"], color_discrete_sequence=[GREY, NAVY]))
+    show(px.line(ts, x="Date", y=["Actual", "Predicted"], color_discrete_sequence=[ORANGE, NAVY]))
     rank = lb[lb.Horizon == h].sort_values("MAE")
     fig = px.bar(rank, x="MAE", y="Model", orientation="h", title="All models, average error (lower is better)")
     fig.update_traces(marker_color=[ORANGE if m == name else TEAL for m in rank.Model])
